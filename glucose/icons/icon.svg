@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+ <defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#2436a2"/><stop offset=".55" stop-color="#175eae"/><stop offset="1" stop-color="#079e91"/></linearGradient>
+  <linearGradient id="drop" x1=".25" y1="0" x2=".8" y2="1"><stop stop-color="#ffb2b6"/><stop offset=".45" stop-color="#fa5873"/><stop offset="1" stop-color="#be174a"/></linearGradient>
+  <linearGradient id="liver" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fa9a74"/><stop offset=".45" stop-color="#d76260"/><stop offset="1" stop-color="#8f3153"/></linearGradient>
+  <linearGradient id="pan" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffe6a1"/><stop offset="1" stop-color="#eea443"/></linearGradient>
+  <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="14"/></filter>
+ </defs>
+ <rect width="1024" height="1024" rx="210" fill="url(#bg)"/>
+ <path d="M-20 750 Q360 550 590 870 T1080 610 V1050 H-20Z" fill="#16d5c2" opacity=".24"/>
+ <circle cx="512" cy="484" r="352" fill="#08336b" opacity=".18"/>
+ <circle cx="512" cy="484" r="341" fill="none" stroke="#a8fff1" stroke-width="14" opacity=".32"/>
+ <!-- Dual directional glucose arrows -->
+ <path d="M247 404 A308 308 0 0 1 785 405" fill="none" stroke="#84ffdc" stroke-width="32" stroke-linecap="round"/>
+ <path d="M783 400 l-79 -30 17 88 z" fill="#84ffdc"/>
+ <path d="M784 610 A308 308 0 0 1 244 616" fill="none" stroke="#ffd487" stroke-width="32" stroke-linecap="round"/>
+ <path d="M245 620 l80 29 -19 -87 z" fill="#ffd487"/>
+ <!-- Glycemic drop -->
+ <path d="M516 195 C455 293 329 418 329 555 C329 677 416 754 515 754 C621 754 700 670 700 555 C700 435 587 303 516 195Z" fill="#062d5c" opacity=".4" filter="url(#shadow)"/>
+ <path d="M516 195 C455 293 329 418 329 555 C329 677 416 754 515 754 C621 754 700 670 700 555 C700 435 587 303 516 195Z" fill="url(#drop)" stroke="#ffdeeb" stroke-width="14"/>
+ <path d="M436 437 Q402 511 409 570" fill="none" stroke="#ffe2ed" stroke-width="26" stroke-linecap="round" opacity=".72"/>
+ <!-- Pancreas and liver inside blood drop -->
+ <path d="M424 510 Q413 468 455 444 Q510 411 559 441 Q617 439 630 482 Q609 531 555 525 Q495 545 424 510Z" fill="url(#liver)" stroke="#fff0da" stroke-width="9"/>
+ <path d="M439 599 Q461 566 493 585 Q525 561 549 590 Q590 564 611 596 Q582 622 563 619 Q536 650 504 623 Q465 647 439 599Z" fill="url(#pan)" stroke="#fff7c2" stroke-width="8"/>
+ <circle cx="478" cy="588" r="9" fill="#fff4ca"/><circle cx="539" cy="603" r="9" fill="#fff4ca"/><circle cx="572" cy="589" r="9" fill="#fff4ca"/>
+ <path d="M450 468 q55-25 100-15" fill="none" stroke="#ffc8af" stroke-width="12" opacity=".55" stroke-linecap="round"/>
+ <g fill="#b8fff1"><circle cx="192" cy="345" r="20"/><circle cx="829" cy="327" r="17"/><circle cx="784" cy="731" r="18"/></g>
+</svg>
