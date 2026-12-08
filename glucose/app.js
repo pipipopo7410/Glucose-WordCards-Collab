@@ -265,7 +265,7 @@ function cancelDrag(restore=true){if(dragFrame)cancelAnimationFrame(dragFrame);d
  window.removeEventListener('pointermove',pointerMove);window.removeEventListener('pointerup',pointerUp);window.removeEventListener('pointercancel',pointerCancel);
  if(restore&&drag.started&&drag.originItem){if(drag.kind==='matter-slot'&&drag.originItem.o&&drag.originItem.o.matter===null)setMatter(drag.originItem.o,drag.name,true);if(drag.kind==='hormone-slot'&&drag.originItem.link){const l=drag.originItem.link,r=drag.originItem.role||'primary';if(!(r==='bonus'?l.adrenaline:l.hormone))setHormone(l,drag.name,true,r);}}
  if(restore&&drag.wasPlaced&&drag.o?.placed){drag.o.x=drag.originX;drag.o.y=drag.originY;pos(drag.o);draw();}
- drag.preview?.remove();drag.ghost?.remove();drag.o?.el?.classList.remove('dragging');sidebar.classList.remove('drop-target');magnet(null);drag=null;
+ drag.preview?.remove();drag.ghost?.remove();drag.o?.el?.classList.remove('dragging');sidebar.classList.remove('drop-target');magnet(null);drag=null;glucoseDragPreview(null);
 }
 function pointerDown(e,info){if(demoPlaying){say('演示播放中，請先按暫停或結束演示。');return;}if(e.button!==undefined&&e.button!==0)return;if(drag)cancelDrag();
  const isOrgan=info.kind==='organ',placed=isOrgan&&info.o.placed,r=canvas.getBoundingClientRect();
@@ -286,6 +286,7 @@ function applyPointerMove(e){if(!drag||e.pointerId!==drag.pointerId)return;drag.
  }
  }
  if(!drag.started)return;
+ glucoseDragPreview({label:drag.kind==='organ'?drag.o.name:drag.name,x:e.clientX/Math.max(1,innerWidth),y:e.clientY/Math.max(1,innerHeight)});
  if(drag.kind==='organ'){
   sidebar.classList.toggle('drop-target',drag.wasPlaced&&inRect(e.clientX,e.clientY,sidebar.getBoundingClientRect()));
   if(drag.wasPlaced){const r=canvas.getBoundingClientRect();const p=clampSpot(e.clientX-r.left-drag.offX,e.clientY-r.top-drag.offY);setPosition(drag.o,p.x,p.y);}
@@ -565,3 +566,5 @@ function glucoseCommit(){if(glucoseCommitScheduled)return;glucoseCommitScheduled
 // Listen only after actual pointer/keyboard actions, not to animation frames or resize.
 canvas.addEventListener('click',e=>{if(e.target===canvas)glucoseCommit();});window.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target?.closest?.('.organ-card,.organ-slot,.hormone-slot,.organ-template,.matter-template,.hormone-template'))setTimeout(glucoseCommit,0);});snapBtn.addEventListener('click',glucoseCommit);$('reset-btn').addEventListener('click',glucoseCommit);
 window.BioGlucoseAdapter=Object.freeze({capture:glucoseSnapshot,restore:glucoseRestore,commit:glucoseCommit,busy:()=>!!drag||!!reflowFrame});
+
+function glucoseDragPreview(detail){if(!window.__BIO_GUIDED_DRAG__)return;window.dispatchEvent(new CustomEvent('bio-glucose-drag',{detail}));}
