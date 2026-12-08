@@ -3,8 +3,8 @@
   "title": "血糖調節",
   "version": "3.1.1",
   "entry": "./index.html",
-  "offline": true,
-  "standalone_install": true,
+  "offline": false,
+  "standalone_install": false,
   "core": [
     "口腔→小腸",
     "小腸→血管",
@@ -20,7 +20,6 @@
     "./index.html",
     "./styles.css",
     "./app.js",
-    "./manifest.webmanifest",
     "./unit.json",
     "./icons/icon-192.png",
     "./icons/icon-512.png",
@@ -37,5 +36,5 @@
     "柔邊紅藍漸層警示",
     "飯後先突出糖原儲存、選做脂肪合成"
   ],
-  "collaboration_adapter": "0.9.1"
+  "collaboration_adapter": "0.9.3"
 }

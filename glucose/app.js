@@ -30,7 +30,7 @@ const canvas=$('canvas'),svg=$('svg-layer'),hormoneLayer=$('hormone-slots'),side
 const organPool=$('organ-pool'),matterPool=$('matter-pool'),hormonePool=$('hormone-pool');
 const snapBtn=$('snap-btn'),hintBtn=$('hint-btn');
 let organs=new Map(),links=[],idCounter=0,linkCounter=0,sourceId=null,tool=null,drag=null,ignoreClickUntil=0;
-let snap=false,hints=false,hoverTarget=null,dialogFocus=null,deferredInstall=null,offlineReady=false,epoch=0;
+let snap=false,hints=false,hoverTarget=null,dialogFocus=null,epoch=0;
 const clamp=(v,low,high)=>Math.max(low,Math.min(v,Math.max(low,high)));
 const nameOf=id=>organs.get(id)?.name||'';
 const organOfName=name=>[...organs.values()].find(o=>o.name===name);
@@ -149,6 +149,7 @@ function hormoneTagPosition(midX,midY,ux,uy,slide,used){
  return chosen||{x:midX+ux*slide,y:midY+uy*slide,rect:{x:midX+ux*slide-36,y:midY+uy*slide-16,w:72,h:32}};
 }
 function draw(){
+ invalidateDragGeometry();
  for(const o of organs.values())if(o.placed)o.slot.classList.remove('matter-increase','matter-decrease');
  svg.replaceChildren();hormoneLayer.replaceChildren();const ns='http://www.w3.org/2000/svg';const hormoneBoxes=[];
  const defs=document.createElementNS(ns,'defs');for(const [color,label] of [['#94a3b8','gray'],['#10a77b','green'],['#ee6262','red']]){
@@ -239,20 +240,28 @@ function init(){
  hideDialog();draw();updateCounter();say('先放器官，點兩張器官建立箭頭；物質放在器官右下角，激素放在線中央。');
 }
 function inRect(x,y,r){return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;}
-function closestSlot(kind,x,y){let best=null,dist=60;
- let list=kind==='matter'?[...organs.values()].filter(o=>o.placed).map(o=>({kind:'matter',o,el:o.slot})):links.filter(needsHormone).flatMap(l=>[...hormoneLayer.querySelectorAll(`[data-link="${l.id}"]`)].map(el=>({kind:'hormone',link:l,role:el.dataset.role||'primary',el})));
- for(const item of list){if(!item.el)continue;const b=item.el.getBoundingClientRect(),d=Math.hypot(x-(b.left+b.width/2),y-(b.top+b.height/2));if(d<dist){best=item;dist=d;}}
+// Read slot geometry once per small-card drag, before any visual writes.
+function measureSlots(kind){
+ const list=kind==='matter'?[...organs.values()].filter(o=>o.placed).map(o=>({kind:'matter',o,el:o.slot})):Array.from(hormoneLayer.querySelectorAll('[data-link]')).flatMap(el=>{const link=links.find(l=>l.id===el.dataset.link);return link&&needsHormone(link)?[{kind:'hormone',link,role:el.dataset.role||'primary',el}]:[];});
+ return list.filter(item=>item.el?.isConnected).map(item=>{const b=item.el.getBoundingClientRect();return {...item,cx:b.left+b.width/2,cy:b.top+b.height/2};});
+}
+function closestSlot(kind,x,y,cache){let best=null,dist=60*60;
+ for(const item of cache||measureSlots(kind)){const d=(x-item.cx)**2+(y-item.cy)**2;if(d<dist){best=item;dist=d;}}
  return best;
 }
+function invalidateDragGeometry(){if(drag)drag.slotCache=null;}
+window.addEventListener('scroll',invalidateDragGeometry,{capture:true,passive:true});
+window.addEventListener('resize',invalidateDragGeometry,{passive:true});
 function magnet(t){const el=t?.el;if(hoverTarget?.el!==el){hoverTarget?.el?.classList.remove('magnet-target');hoverTarget=t;el?.classList.add('magnet-target');}}
 function preview(kind,name,x,y){const p=document.createElement('span');p.className='drag-preview '+kind;p.textContent=name;
  if(kind==='matter')p.style.setProperty('--fg',MATTERS.find(m=>m.name===name)?.fg||'#fff');else p.style.setProperty('--bg',HORMONES.find(m=>m.name===name)?.bg||'#345b80');
  document.body.append(p);movePreview(p,x,y,null);return p;}
 function movePreview(p,x,y,target){if(!p)return;
- const r=target?.el?.getBoundingClientRect();if(r){x=x*.28+(r.left+r.width/2)*.72;y=y*.28+(r.top+r.height/2)*.72;}
- p.style.left=x-p.offsetWidth/2+'px';p.style.top=y-p.offsetHeight/2+'px';p.classList.toggle('magnetized',!!target);
+ if(target){x=x*.28+target.cx*.72;y=y*.28+target.cy*.72;}
+ p.style.setProperty('--px',x+'px');p.style.setProperty('--py',y+'px');p.classList.toggle('magnetized',!!target);
 }
-function cancelDrag(restore=true){if(!drag)return;
+let dragFrame=0,queuedPointer=null;
+function cancelDrag(restore=true){if(dragFrame)cancelAnimationFrame(dragFrame);dragFrame=0;queuedPointer=null;if(!drag)return;
  window.removeEventListener('pointermove',pointerMove);window.removeEventListener('pointerup',pointerUp);window.removeEventListener('pointercancel',pointerCancel);
  if(restore&&drag.started&&drag.originItem){if(drag.kind==='matter-slot'&&drag.originItem.o&&drag.originItem.o.matter===null)setMatter(drag.originItem.o,drag.name,true);if(drag.kind==='hormone-slot'&&drag.originItem.link){const l=drag.originItem.link,r=drag.originItem.role||'primary';if(!(r==='bonus'?l.adrenaline:l.hormone))setHormone(l,drag.name,true,r);}}
  if(restore&&drag.wasPlaced&&drag.o?.placed){drag.o.x=drag.originX;drag.o.y=drag.originY;pos(drag.o);draw();}
@@ -264,7 +273,8 @@ function pointerDown(e,info){if(demoPlaying){say('演示播放中，請先按暫
  drag={...info,pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,x:e.clientX,y:e.clientY,started:false,wasPlaced:placed,originX:placed?info.o.x:0,originY:placed?info.o.y:0,offX:ox,offY:oy,preview:null,ghost:null,originItem:null};
  e.stopPropagation();window.addEventListener('pointermove',pointerMove,{passive:false});window.addEventListener('pointerup',pointerUp);window.addEventListener('pointercancel',pointerCancel);
 }
-function pointerMove(e){if(!drag||e.pointerId!==drag.pointerId)return;drag.x=e.clientX;drag.y=e.clientY;
+function pointerMove(e){if(!drag||e.pointerId!==drag.pointerId)return;if(drag.started||Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY)>=7)e.preventDefault();queuedPointer=e;if(!dragFrame)dragFrame=requestAnimationFrame(()=>{dragFrame=0;const q=queuedPointer;queuedPointer=null;if(q)applyPointerMove(q);});}
+function applyPointerMove(e){if(!drag||e.pointerId!==drag.pointerId)return;drag.x=e.clientX;drag.y=e.clientY;
  if(!drag.started&&Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY)>=7){
  drag.started=true;clearSelection();if(drag.kind==='organ'){
   if(drag.wasPlaced)drag.o.el.classList.add('dragging');
@@ -275,15 +285,16 @@ function pointerMove(e){if(!drag||e.pointerId!==drag.pointerId)return;drag.x=e.c
   if(drag.name)drag.preview=preview(drag.kind.startsWith('matter')?'matter':'hormone',drag.name,e.clientX,e.clientY);
  }
  }
- if(!drag.started)return;e.preventDefault();
+ if(!drag.started)return;
  if(drag.kind==='organ'){
   sidebar.classList.toggle('drop-target',drag.wasPlaced&&inRect(e.clientX,e.clientY,sidebar.getBoundingClientRect()));
   if(drag.wasPlaced){const r=canvas.getBoundingClientRect();const p=clampSpot(e.clientX-r.left-drag.offX,e.clientY-r.top-drag.offY);setPosition(drag.o,p.x,p.y);}
   else if(drag.ghost){drag.ghost.style.setProperty('--x',e.clientX-OW/2+'px');drag.ghost.style.setProperty('--y',e.clientY-OH/2+'px');}
- }else if(drag.preview){const kind=drag.kind.startsWith('matter')?'matter':'hormone';const target=closestSlot(kind,e.clientX,e.clientY);magnet(target);movePreview(drag.preview,e.clientX,e.clientY,target);}
+ }else if(drag.preview){const kind=drag.kind.startsWith('matter')?'matter':'hormone';const target=closestSlot(kind,e.clientX,e.clientY,drag.slotCache||(drag.slotCache=measureSlots(kind)));magnet(target);movePreview(drag.preview,e.clientX,e.clientY,target);}
 }
 function rejection(p){if(!p)return;const c=p.cloneNode(true);c.classList.remove('magnetized');c.classList.add('reject');document.body.append(c);c.addEventListener('animationend',()=>c.remove(),{once:true});setTimeout(()=>c.remove(),420);}
-function pointerUp(e){if(!drag||e.pointerId!==drag.pointerId)return;
+function pointerUp(e){if(!drag||e.pointerId!==drag.pointerId)return;if(dragFrame)cancelAnimationFrame(dragFrame);dragFrame=0;const q=queuedPointer;queuedPointer=null;if(q)applyPointerMove(q);
+ if(drag.started&&(drag.x!==e.clientX||drag.y!==e.clientY))applyPointerMove(e);
  const d=drag,moved=d.started;ignoreClickUntil=moved?performance.now()+260:0;
  if(moved){
  if(d.kind==='organ'&&d.wasPlaced){invalidateDemonstration();}
@@ -295,6 +306,7 @@ function pointerUp(e){if(!drag||e.pointerId!==drag.pointerId)return;
   else{const p=findSpot(o.x,o.y,snap,occupied(o.id));o.x=p.x;o.y=p.y;pos(o);draw();say(snap?'器官已貼齊附近格線。':`已移動「${o.name}」。`);}
  }else if(d.name){
   const type=d.kind.startsWith('matter')?'matter':'hormone';
+  magnet(null); // Final drop uses fresh, unscaled geometry.
   let target=closestSlot(type,e.clientX,e.clientY);
   if(type==='matter'&&d.name==='氧氣'){const c=organOfName('細胞粒線體');if(c?.placed){const rect=c.el.getBoundingClientRect();if(inRect(e.clientX,e.clientY,rect)&&spawnRespiration(c)){d.originItem=null;target=null;d.name=null;say('氧氣與葡萄糖已參與細胞呼吸示意。');}}}
   if(target){let ok=false;
@@ -323,11 +335,7 @@ function spawnRespiration(o){if(o.name!=='細胞粒線體'||o.matter!=='葡萄�
 }
 function maybeRespiration(target,kind,name){return kind==='matter'&&name==='氧氣'&&target?.o?.name==='細胞粒線體'&&spawnRespiration(target.o);}
 function reset(){if(links.length||[...organs.values()].some(o=>o.placed)){if(!confirm('確定清空全部字卡與連線，重新開始嗎？'))return;}init();}
-function showInstall(){if(deferredInstall){deferredInstall.prompt();deferredInstall.userChoice.finally(()=>deferredInstall=null);return;}
- showDialog('安裝到 iPad／手機',`<p><strong>iPad／iPhone（Safari）</strong>：開啟 GitHub Pages 網址 → 分享 → 加入主畫面。</p><p><strong>Android（Chrome）</strong>：點瀏覽器選單 → 安裝應用程式或加入主畫面。</p><p>安裝後可以獨立從桌面啟動；第一次連網完成檔案快取後，才可驗收離線使用。</p>`);
-}
-function network(){const el=$('network-status'),online=navigator.onLine;if(window.parent!==window){el.textContent='課堂狀態見上方';el.classList.remove('offline');return;}el.classList.toggle('offline',!online||!offlineReady);el.textContent=offlineReady?(online?'✓ 離線檔案已就緒':'✓ 離線使用中'):(online?'離線檔案尚未就緒':'離線（快取未確認）');}
-async function verifyOffline(reg){if(!reg?.active)return;try{const ch=new MessageChannel();const res=await Promise.race([new Promise(ok=>{ch.port1.onmessage=e=>ok(e.data);reg.active.postMessage({type:'CHECK_OFFLINE'},[ch.port2]);}),new Promise(ok=>setTimeout(()=>ok(null),3000))]);offlineReady=!!res?.ready;}catch(e){offlineReady=false;}network();}
+function network(){if(window.parent!==window)return;const el=$('network-status');el.textContent=navigator.onLine?'課堂連線':'網路中斷｜請勿關閉';el.classList.toggle('offline',!navigator.onLine);}
 // ====================== 血糖 3.1 情境演示 ======================
 // 僅改變視覺量；以學生自行排列的正確路徑計算粒子座標，不修改原圖答案。
 // 注意：低血糖警示為「長時間消耗導致血糖過低」的假設情境，非每次運動必然如此。
@@ -539,16 +547,12 @@ demoEnd.addEventListener('click',()=>{stopDemonstration();demoCaption.textConten
 // 集中註冊介面事件。
 $('check-btn').addEventListener('click',checkAnswers);snapBtn.addEventListener('click',()=>{snap=!snap;snapBtn.setAttribute('aria-pressed',String(snap));snapBtn.textContent='貼齊格線：'+(snap?'開':'關');if(snap){const n=alignAll();say(`已貼齊 ${n} 張器官字卡，之後拖曳也會吸附格線。`);}else say('已關閉格線吸附，恢復自由排列。');});
 hintBtn.addEventListener('click',()=>{hints=!hints;hintBtn.setAttribute('aria-pressed',String(hints));hintBtn.textContent='即時提示：'+(hints?'開':'關');say(hints?'即時提示已開啟：明顯不符的物質與激素會退回；最後仍須檢查全部概念。':'即時提示已關閉：自由探索後按檢查統一判定。');});
-$('reset-btn').addEventListener('click',reset);$('install-btn').addEventListener('click',showInstall);$('dialog-close').addEventListener('click',hideDialog);$('dialog').addEventListener('click',e=>{if(e.target===$('dialog'))hideDialog();});
+$('reset-btn').addEventListener('click',reset);$('dialog-close').addEventListener('click',hideDialog);$('dialog').addEventListener('click',e=>{if(e.target===$('dialog'))hideDialog();});
 window.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('dialog').hidden)hideDialog();else clearSelection();}});
 canvas.addEventListener('click',canvasClick);
 window.addEventListener('resize',()=>{for(const o of organs.values())if(o.placed){const p=clampSpot(o.x,o.y);o.x=p.x;o.y=p.y;pos(o);}draw();});
-window.addEventListener('online',network);window.addEventListener('offline',network);window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;});
+window.addEventListener('online',network);window.addEventListener('offline',network);
 init();network();
-if(window.parent===window&&'serviceWorker'in navigator&&location.protocol.startsWith('http')){
- window.addEventListener('load',async()=>{try{const reg=await navigator.serviceWorker.register('./sw.js');await navigator.serviceWorker.ready;await verifyOffline(reg);}catch(e){console.warn('本次尚未啟用離線快取：',e);}});
- navigator.serviceWorker.addEventListener('controllerchange',async()=>{try{await verifyOffline(await navigator.serviceWorker.getRegistration('./'));}catch(e){}});
-}
 // 提供測試與後續模組重構使用的唯讀驗證入口。
 window.__BIO_SUGAR_TEST__={RULES,ORGANS,MATTERS,HORMONES,DEMO_STEPS,beginDemo:startDemonstration,pauseDemo:toggleDemoPause,stopDemo:stopDemonstration,getDemo:()=>({mode:demoMode,playing:demoPlaying,paused:demoPaused,unlocked:demoUnlocked,elapsed:demoElapsed,step:demoStepIndex}),getState:()=>({organs:[...organs.values()].map(o=>({name:o.name,matter:o.matter,placed:o.placed,respirationDone:o.respirationDone})),links:links.map(l=>({from:nameOf(l.from),to:nameOf(l.to),hormone:l.hormone,adrenaline:l.adrenaline,status:l.status}))}),place:(name,x,y)=>{const o=organOfName(name);if(o&&!o.placed)placeOrgan(o,x,y);},connect:(f,t)=>{const a=organOfName(f),b=organOfName(t);if(a?.placed&&b?.placed)chooseConnection(a,b);},putMatter:(n,m)=>{const o=organOfName(n);return o?.placed?setMatter(o,m,true):false;},putHormone:(f,t,h)=>{const l=links.find(l=>nameOf(l.from)===f&&nameOf(l.to)===t);return l?setHormone(l,h,true,h==='腎上腺素'?'bonus':'primary'):false;},check:checkAnswers,reset:init};
 
@@ -560,4 +564,4 @@ let glucoseCommitScheduled=false;
 function glucoseCommit(){if(glucoseCommitScheduled)return;glucoseCommitScheduled=true;queueMicrotask(()=>{glucoseCommitScheduled=false;if(drag||demoPlaying||demoPaused||reflowFrame)return;try{window.dispatchEvent(new CustomEvent('bio-glucose-change',{detail:glucoseSnapshot()}));}catch(error){console.warn('課堂快照失敗',error);window.dispatchEvent(new CustomEvent('bio-glucose-error',{detail:'課堂快照失敗，請告知教師。'}));}});}
 // Listen only after actual pointer/keyboard actions, not to animation frames or resize.
 canvas.addEventListener('click',e=>{if(e.target===canvas)glucoseCommit();});window.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target?.closest?.('.organ-card,.organ-slot,.hormone-slot,.organ-template,.matter-template,.hormone-template'))setTimeout(glucoseCommit,0);});snapBtn.addEventListener('click',glucoseCommit);$('reset-btn').addEventListener('click',glucoseCommit);
-window.BioGlucoseAdapter=Object.freeze({capture:glucoseSnapshot,restore:glucoseRestore,commit:glucoseCommit});
+window.BioGlucoseAdapter=Object.freeze({capture:glucoseSnapshot,restore:glucoseRestore,commit:glucoseCommit,busy:()=>!!drag||!!reflowFrame});
